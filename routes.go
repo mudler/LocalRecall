@@ -166,7 +166,7 @@ func registerAPIRoutes(e *echo.Echo, openAIClient *openai.Client, maxChunkingSiz
 	e.GET("/api/collections/:name/entries/:entry", getEntryContent(collections))
 	e.GET("/api/collections/:name/entries/:entry/raw", getEntryRawFile(collections))
 	e.POST("/api/collections/:name/search", search(collections))
-	e.POST("/api/collections/:name/reset", reset(collections))
+	e.POST("/api/collections/:name/reset", reset)
 	e.DELETE("/api/collections/:name/entry/delete", deleteEntryFromCollection(collections))
 	e.POST("/api/collections/:name/sources", registerExternalSource(collections))
 	e.DELETE("/api/collections/:name/sources", removeExternalSource(collections))
@@ -250,26 +250,22 @@ func deleteEntryFromCollection(collections collectionList) func(c echo.Context) 
 	}
 }
 
-func reset(collections collectionList) func(c echo.Context) error {
-	return func(c echo.Context) error {
-		name := c.Param("name")
-		collection, exists := lookupCollection(name)
-		if !exists {
-			return c.JSON(http.StatusNotFound, errorResponse(ErrCodeNotFound, "Collection not found", fmt.Sprintf("Collection '%s' does not exist", name)))
-		}
-
-		if err := collection.Reset(); err != nil {
-			return c.JSON(http.StatusInternalServerError, errorResponse(ErrCodeInternalError, "Failed to reset collection", err.Error()))
-		}
-
-		delete(collections, name)
-
-		response := successResponse("Collection reset successfully", map[string]interface{}{
-			"collection": name,
-			"reset_at":   time.Now().Format(time.RFC3339),
-		})
-		return c.JSON(http.StatusOK, response)
+func reset(c echo.Context) error {
+	name := c.Param("name")
+	collection, exists := lookupCollection(name)
+	if !exists {
+		return c.JSON(http.StatusNotFound, errorResponse(ErrCodeNotFound, "Collection not found", fmt.Sprintf("Collection '%s' does not exist", name)))
 	}
+
+	if err := collection.Reset(); err != nil {
+		return c.JSON(http.StatusInternalServerError, errorResponse(ErrCodeInternalError, "Failed to reset collection", err.Error()))
+	}
+
+	response := successResponse("Collection reset successfully", map[string]interface{}{
+		"collection": name,
+		"reset_at":   time.Now().Format(time.RFC3339),
+	})
+	return c.JSON(http.StatusOK, response)
 }
 
 func search(collections collectionList) func(c echo.Context) error {

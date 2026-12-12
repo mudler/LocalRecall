@@ -38,3 +38,35 @@ func TestCreateCollectionReusesLoadedCollection(t *testing.T) {
 		t.Fatal("the loaded collection was replaced")
 	}
 }
+
+func TestResetKeepsChromemCollectionAvailable(t *testing.T) {
+	origEngine, origLookup := vectorEngine, lookupCollection
+	t.Cleanup(func() {
+		vectorEngine, lookupCollection = origEngine, origLookup
+	})
+	vectorEngine = "chromem"
+
+	kb, err := rag.NewPersistentChromeCollection(nil, "docs", t.TempDir(), t.TempDir(), "", 400, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(kb.Close)
+	colls := collectionList{"docs": kb}
+	lookupCollection = func(name string) (*rag.PersistentKB, bool) {
+		return resolveCollection(colls, nil, name, 400, 0)
+	}
+
+	e := echo.New()
+	e.POST("/api/collections/:name/reset", reset)
+	e.GET("/api/collections/:name/entries", listFiles(colls))
+	for _, req := range []*http.Request{
+		httptest.NewRequest(http.MethodPost, "/api/collections/docs/reset", nil),
+		httptest.NewRequest(http.MethodGet, "/api/collections/docs/entries", nil),
+	} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: status = %d, want %d; body: %s", req.Method, req.URL.Path, rec.Code, http.StatusOK, rec.Body)
+		}
+	}
+}
